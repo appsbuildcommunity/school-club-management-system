@@ -2046,7 +2046,7 @@ Revokes a specific individual (null-profile) privilege from a member. If the pri
 
 **GET** `/api/clubs/{clubId}/members/{membershipId}/privileges`
 
-**Authorization:** `ADMIN`, any `MANAGE_MEMBERS` category privilege, or the member themselves (membership owner)
+**Authorization:** `ADMIN`, any privilege-management endpoint (`manage_profiles`, `assign_profile`, `unassign_profile`, `revoke_privilege`), or the member themselves (membership owner)
 
 Returns all privileges currently held by a member, grouped by endpoint, including which profiles contributed each grant.
 

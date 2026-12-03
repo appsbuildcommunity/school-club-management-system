@@ -102,9 +102,7 @@ public class UserService {
   public UserClubsResponse getCurrentUserClubs() {
     User user = clubAccessService.currentUser();
     List<UserClubResponse> memberships =
-        clubMembershipRepository
-            .findByUser_UserIdOrderByClub_ClubNameAsc(user.getUserId())
-            .stream()
+        clubMembershipRepository.findByUser_UserIdOrderByClub_ClubNameAsc(user.getUserId()).stream()
             .map(this::toUserClubResponse)
             .toList();
     return new UserClubsResponse(memberships);

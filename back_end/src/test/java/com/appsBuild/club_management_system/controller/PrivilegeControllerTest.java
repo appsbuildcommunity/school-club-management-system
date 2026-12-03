@@ -15,17 +15,23 @@ import com.appsBuild.club_management_system.service.ClubAccessService;
 import com.appsBuild.club_management_system.service.ClubProfileService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -34,6 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
 @WebMvcTest(PrivilegeController.class)
 @AutoConfigureMockMvc(addFilters = false)
 @EnableWebSecurity
+@EnableMethodSecurity
 class PrivilegeControllerTest {
 
   @Autowired private MockMvc mockMvc;
@@ -45,12 +52,20 @@ class PrivilegeControllerTest {
 
   @BeforeEach
   void setUp() {
+    authenticate("ADMIN");
+  }
+
+  private void authenticate(String... roles) {
     Jwt jwt = Jwt.withTokenValue("test-token")
         .header("alg", "none")
         .claim("sub", "test-user")
         .build();
+    List<GrantedAuthority> authorities = new ArrayList<>();
+    for (String role : roles) {
+      authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+    }
     SecurityContextHolder.getContext()
-        .setAuthentication(new JwtAuthenticationToken(jwt));
+        .setAuthentication(new JwtAuthenticationToken(jwt, authorities));
   }
 
   // ── createProfile ───────────────────────────────────────────────────
@@ -191,5 +206,53 @@ class PrivilegeControllerTest {
         .andExpect(jsonPath("$.membershipId").value(50))
         .andExpect(jsonPath("$.privileges.length()").value(1))
         .andExpect(jsonPath("$.privileges[0].endpointName").value("manage_events"));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"manage_profiles", "assign_profile", "unassign_profile", "revoke_privilege"})
+  void getMemberPrivileges_withPrivilegeEndpoint_returns200(String endpointName) throws Exception {
+    authenticate("USER");
+    when(clubAccessService.hasEndpoint(1L, endpointName)).thenReturn(true);
+    when(clubProfileService.getMemberPrivileges(1L, 50L))
+        .thenReturn(new MemberPrivilegesResponse(50L, List.of()));
+
+    mockMvc
+        .perform(get("/api/clubs/1/members/50/privileges"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void getMemberPrivileges_asMembershipOwner_returns200() throws Exception {
+    authenticate("USER");
+    when(clubAccessService.isMembershipOwner(50L)).thenReturn(true);
+    when(clubProfileService.getMemberPrivileges(1L, 50L))
+        .thenReturn(new MemberPrivilegesResponse(50L, List.of()));
+
+    mockMvc
+        .perform(get("/api/clubs/1/members/50/privileges"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void getMemberPrivileges_asClubPresident_returns200() throws Exception {
+    authenticate("USER");
+    when(clubAccessService.isPresidentOfClub(1L)).thenReturn(true);
+    when(clubProfileService.getMemberPrivileges(1L, 50L))
+        .thenReturn(new MemberPrivilegesResponse(50L, List.of()));
+
+    mockMvc
+        .perform(get("/api/clubs/1/members/50/privileges"))
+        .andExpect(status().isOk());
+  }
+
+  @Test
+  void getMemberPrivileges_withoutPrivilege_returns403() throws Exception {
+    authenticate("USER");
+
+    mockMvc
+        .perform(get("/api/clubs/1/members/50/privileges"))
+        .andExpect(status().isForbidden());
+    verifyNoInteractions(clubProfileService);
   }
 }

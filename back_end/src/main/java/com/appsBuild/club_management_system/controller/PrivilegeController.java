@@ -30,7 +30,10 @@ public class PrivilegeController {
       description = "Manage role profiles for a club",
       category = Category.MANAGE_MEMBERS,
       privileged = false)
-  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasEndpoint(#clubId, 'manage_profiles')")
+  @PreAuthorize(
+      "hasRole('ADMIN')"
+          + " or @clubAccess.isPresidentOfClub(#clubId)"
+          + " or @clubAccess.hasEndpoint(#clubId, 'manage_profiles')")
   public ResponseEntity<ClubProfileResponse> createProfile(
       @PathVariable Long clubId,
       @Valid @RequestBody ClubProfileRequest request) {
@@ -44,7 +47,10 @@ public class PrivilegeController {
       description = "Manage role profiles for a club",
       category = Category.MANAGE_MEMBERS,
       privileged = false)
-  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasEndpoint(#clubId, 'manage_profiles')")
+  @PreAuthorize(
+      "hasRole('ADMIN')"
+          + " or @clubAccess.isPresidentOfClub(#clubId)"
+          + " or @clubAccess.hasEndpoint(#clubId, 'manage_profiles')")
   public ResponseEntity<ClubProfileResponse> updateProfile(
       @PathVariable Long clubId,
       @PathVariable Long profileId,
@@ -58,7 +64,10 @@ public class PrivilegeController {
       description = "Manage role profiles for a club",
       category = Category.MANAGE_MEMBERS,
       privileged = false)
-  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasEndpoint(#clubId, 'manage_profiles')")
+  @PreAuthorize(
+      "hasRole('ADMIN')"
+          + " or @clubAccess.isPresidentOfClub(#clubId)"
+          + " or @clubAccess.hasEndpoint(#clubId, 'manage_profiles')")
   public ResponseEntity<Void> deleteProfile(
       @PathVariable Long clubId,
       @PathVariable Long profileId) {
@@ -81,7 +90,10 @@ public class PrivilegeController {
       description = "Assign a profile or individual privileges to a member",
       category = Category.MANAGE_MEMBERS,
       privileged = false)
-  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasEndpoint(#clubId, 'assign_profile')")
+  @PreAuthorize(
+      "hasRole('ADMIN')"
+          + " or @clubAccess.isPresidentOfClub(#clubId)"
+          + " or @clubAccess.hasEndpoint(#clubId, 'assign_profile')")
   public ResponseEntity<Void> assignPrivileges(
       @PathVariable Long clubId,
       @PathVariable Long membershipId,
@@ -98,7 +110,10 @@ public class PrivilegeController {
       description = "Unassign a profile from a member",
       category = Category.MANAGE_MEMBERS,
       privileged = false)
-  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasEndpoint(#clubId, 'unassign_profile')")
+  @PreAuthorize(
+      "hasRole('ADMIN')"
+          + " or @clubAccess.isPresidentOfClub(#clubId)"
+          + " or @clubAccess.hasEndpoint(#clubId, 'unassign_profile')")
   public ResponseEntity<Void> unassignProfile(
       @PathVariable Long clubId,
       @PathVariable Long membershipId,
@@ -113,7 +128,10 @@ public class PrivilegeController {
       description = "Revoke an individual privilege from a member",
       category = Category.MANAGE_MEMBERS,
       privileged = false)
-  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasEndpoint(#clubId, 'revoke_privilege')")
+  @PreAuthorize(
+      "hasRole('ADMIN')"
+          + " or @clubAccess.isPresidentOfClub(#clubId)"
+          + " or @clubAccess.hasEndpoint(#clubId, 'revoke_privilege')")
   public ResponseEntity<Void> revokePrivilege(
       @PathVariable Long clubId,
       @PathVariable Long membershipId,
@@ -126,9 +144,13 @@ public class PrivilegeController {
 
   @GetMapping("/members/{membershipId}/privileges")
   @PreAuthorize(
-      "hasRole('ADMIN') or @clubAccess.hasCategoryPrivilege(#clubId,"
-          + " T(com.appsBuild.club_management_system.model.enums.Category).MANAGE_MEMBERS) or"
-          + " @clubAccess.isMembershipOwner(#membershipId)")
+      "hasRole('ADMIN')"
+          + " or @clubAccess.isPresidentOfClub(#clubId)"
+          + " or @clubAccess.hasEndpoint(#clubId, 'manage_profiles')"
+          + " or @clubAccess.hasEndpoint(#clubId, 'assign_profile')"
+          + " or @clubAccess.hasEndpoint(#clubId, 'unassign_profile')"
+          + " or @clubAccess.hasEndpoint(#clubId, 'revoke_privilege')"
+          + " or @clubAccess.isMembershipOwner(#membershipId)")
   public ResponseEntity<MemberPrivilegesResponse> getMemberPrivileges(
       @PathVariable Long clubId,
       @PathVariable Long membershipId) {

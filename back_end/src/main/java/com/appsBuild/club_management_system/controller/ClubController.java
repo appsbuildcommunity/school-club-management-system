@@ -63,7 +63,7 @@ public class ClubController {
       description = "Update a club's information",
       category = Category.MANAGE_CLUBS,
       privileged = true)
-  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasEndpoint(#clubId, 'update_club')")
+  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasCoordinationEndpoint('update_club')")
   public ResponseEntity<ClubResponse> updateClub(
       @PathVariable Long clubId, @Valid @RequestBody ClubRequest request) {
     return ResponseEntity.ok(clubService.updateClub(clubId, request));
@@ -75,7 +75,7 @@ public class ClubController {
       description = "Delete a club",
       category = Category.MANAGE_CLUBS,
       privileged = true)
-  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasEndpoint(#clubId, 'delete_club')")
+  @PreAuthorize("hasRole('ADMIN') or @clubAccess.hasCoordinationEndpoint('delete_club')")
   public ResponseEntity<Void> deleteClub(@PathVariable Long clubId) {
     clubService.deleteClub(clubId);
     return ResponseEntity.noContent().build();
@@ -90,7 +90,7 @@ public class ClubController {
       category = Category.MANAGE_CLUBS,
       privileged = true)
   @PreAuthorize(
-      "hasRole('ADMIN') or @clubAccess.hasEndpoint(#clubId, 'change_club_president')")
+      "hasRole('ADMIN') or @clubAccess.hasCoordinationEndpoint('change_club_president')")
   public ResponseEntity<Void> changePresident(
       @PathVariable Long clubId, @Valid @RequestBody PresidentRequest request) {
     clubService.changePresident(clubId, request);

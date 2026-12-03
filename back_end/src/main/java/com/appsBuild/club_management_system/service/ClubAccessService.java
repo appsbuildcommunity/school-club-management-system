@@ -6,13 +6,11 @@ import com.appsBuild.club_management_system.model.entity.ClubMembership;
 import com.appsBuild.club_management_system.model.entity.ClubMembershipProfile;
 import com.appsBuild.club_management_system.model.entity.GrantableEndpoint;
 import com.appsBuild.club_management_system.model.entity.User;
-import com.appsBuild.club_management_system.model.enums.Category;
 import com.appsBuild.club_management_system.model.enums.ClubRole;
 import com.appsBuild.club_management_system.repository.ClubMembershipEndpointRepository;
 import com.appsBuild.club_management_system.repository.ClubMembershipProfileRepository;
 import com.appsBuild.club_management_system.repository.ClubMembershipRepository;
 import com.appsBuild.club_management_system.repository.ClubRepository;
-import com.appsBuild.club_management_system.repository.GrantableEndpointRepository;
 import com.appsBuild.club_management_system.repository.UserRepository;
 
 import lombok.AllArgsConstructor;
@@ -36,7 +34,6 @@ public class ClubAccessService {
 
   private final UserRepository userRepository;
   private final ClubRepository clubRepository;
-  private final GrantableEndpointRepository grantableEndpointRepository;
   private final ClubMembershipRepository clubMembershipRepository;
   private final ClubMembershipEndpointRepository clubMembershipEndpointRepository;
   private final ClubMembershipProfileRepository clubMembershipProfileRepository;
@@ -87,53 +84,37 @@ public class ClubAccessService {
         .orElseThrow(() -> new NotFoundException("Coordination club not found"));
   }
 
-  /**
-   * True if the caller may use the given endpoint in the given club: ADMIN always wins; otherwise
-   * the endpoint must be grantable in this club (privileged endpoints only in the coordination
-   * club) and the caller must either be the club president or hold a grant for it.
-   */
+  /** True if the caller holds the given endpoint in the club, individually or via a profile. */
   public boolean hasEndpoint(Long clubId, String endpointName) {
-    GrantableEndpoint endpoint = resolveEndpoint(endpointName);
-    if (endpoint.isPrivileged() && !clubId.equals(coordinationClubId())) {
-      return false;
-    }
-    Optional<ClubMembership> membership =
-        clubMembershipRepository.findByUser_UserIdAndClub_ClubId(
-            currentUser().getUserId(), clubId);
-    if (membership.isEmpty()) {
-      return false;
-    }
-    ClubMembership clubMembership = membership.get();
-    if (clubMembership.getClubRole() == ClubRole.CLUB_PRESIDENT) {
-      return true;
-    }
-    Long mid = clubMembership.getMembershipId();
-    if (clubMembershipEndpointRepository
-        .existsByClubMembership_MembershipIdAndEndpoint_Name(mid, endpointName)) {
-      return true;
-    }
-    return hasProfileEndpoint(mid, endpointName);
+    return currentMembership(clubId)
+        .map(
+            membership -> {
+              Long membershipId = membership.getMembershipId();
+              return clubMembershipEndpointRepository
+                      .existsByClubMembership_MembershipIdAndEndpoint_Name(
+                          membershipId, endpointName)
+                  || hasProfileEndpoint(membershipId, endpointName);
+            })
+        .orElse(false);
   }
 
   /**
    * True if the caller may use the given privileged endpoint. Privileged endpoints live in the
-   * coordination club only, so the check is scoped to it: ADMIN always wins; otherwise the caller
-   * must be its president or hold a grant for the endpoint.
+   * coordination club only, so the check is scoped to it: the caller must be its president or hold
+   * a grant for the endpoint.
    */
   public boolean hasCoordinationEndpoint(String endpointName) {
-    return hasEndpoint(coordinationClubId(), endpointName);
+    return isCoordinationClubPresident() || hasEndpoint(coordinationClubId(), endpointName);
   }
 
-  /** True if the caller is the coordination club president (or ADMIN). */
+  /** True if the caller is the president of the coordination club. */
   public boolean isCoordinationClubPresident() {
     return isPresidentOfClub(coordinationClubId());
   }
 
   /** True if the caller has any membership in the given club (used by view-only endpoints). */
   public boolean hasMembership(Long clubId) {
-    return clubMembershipRepository
-        .findByUser_UserIdAndClub_ClubId(currentUser().getUserId(), clubId)
-        .isPresent();
+    return currentMembership(clubId).isPresent();
   }
 
   /** True if the caller owns the given membership. */
@@ -142,26 +123,6 @@ public class ClubAccessService {
         .findById(membershipId)
         .map(m -> m.getUser().getUserId().equals(currentUser().getUserId()))
         .orElse(false);
-  }
-
-  /** True if the caller holds at least one privilege in the given category within the club. */
-  public boolean hasCategoryPrivilege(Long clubId, Category category) {
-    Optional<ClubMembership> membership =
-        clubMembershipRepository.findByUser_UserIdAndClub_ClubId(
-            currentUser().getUserId(), clubId);
-    if (membership.isEmpty()) {
-      return false;
-    }
-    ClubMembership m = membership.get();
-    if (m.getClubRole() == ClubRole.CLUB_PRESIDENT) {
-      return true;
-    }
-    Long mid = m.getMembershipId();
-    if (clubMembershipEndpointRepository
-        .existsByClubMembership_MembershipIdAndEndpoint_Category(mid, category)) {
-      return true;
-    }
-    return hasProfileCategory(mid, category);
   }
 
   private boolean hasProfileEndpoint(Long membershipId, String endpointName) {
@@ -177,30 +138,16 @@ public class ClubAccessService {
     return false;
   }
 
-  private boolean hasProfileCategory(Long membershipId, Category category) {
-    List<ClubMembershipProfile> profiles =
-        clubMembershipProfileRepository.findByClubMembership_MembershipId(membershipId);
-    for (ClubMembershipProfile cmp : profiles) {
-      for (GrantableEndpoint ep : cmp.getClubProfile().getEndpoints()) {
-        if (ep.getCategory() == category) {
-          return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  private GrantableEndpoint resolveEndpoint(String endpointName) {
-    return grantableEndpointRepository
-        .findByName(endpointName)
-        .orElseThrow(() -> new NotFoundException("Endpoint not found: " + endpointName));
-  }
-
-  private boolean isPresidentOfClub(Long clubId) {
-    return clubMembershipRepository
-        .findByUser_UserIdAndClub_ClubId(currentUser().getUserId(), clubId)
+  /** True if the caller is the president of the given club. */
+  public boolean isPresidentOfClub(Long clubId) {
+    return currentMembership(clubId)
         .map(membership -> membership.getClubRole() == ClubRole.CLUB_PRESIDENT)
         .orElse(false);
+  }
+
+  private Optional<ClubMembership> currentMembership(Long clubId) {
+    return clubMembershipRepository.findByUser_UserIdAndClub_ClubId(
+        currentUser().getUserId(), clubId);
   }
 
 }
